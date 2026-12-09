@@ -1,160 +1,76 @@
+// Chat PTT - Revenge (Classic / Vendetta-style loader)
+// Shows a hold-to-talk button above the chat input while you're in a voice call
+// and your input mode is Push to Talk.
 (function () {
-const { findByProps, findByStoreName } = vendetta.metro;
-const { React, ReactNative: RN } = vendetta.metro.common;
-const { showToast } = vendetta.ui.toasts;
+  const { metro, patcher } = vendetta;
+  const { findByProps, findByName, findByStoreName } = metro;
+  const { React, ReactNative: RN } = metro.common;
+  const { View, Pressable, Text } = RN;
 
-const RTC = findByStoreName("RTCConnectionStore");
-const { AppRegistry } = RN;
+  const RTCConnectionStore = findByStoreName("RTCConnectionStore");
+  const MediaEngineStore = findByStoreName("MediaEngineStore");
+  const useStateFromStores = findByProps("useStateFromStores")?.useStateFromStores;
 
-const engine =
-  findByProps("setTransmitting") ||
-  findByProps("setPushToTalk") ||
-  findByProps("setSelfMute");
-
-function setTalking(on) {
-  try {
-    if (engine?.setTransmitting) return engine.setTransmitting(on);
-    if (engine?.setPushToTalk) return engine.setPushToTalk(on);
-    if (engine?.setSelfMute) return engine.setSelfMute(!on);
-    showToast("PTT: no voice engine found");
-  } catch (e) {
-    showToast("PTT error: " + e.message);
+  // Find whatever function the call screen's PTT button uses to key the mic.
+  let pttFn;
+  function findPTT() {
+    if (pttFn) return pttFn;
+    const actions =
+      findByProps("setPTTActive") ||
+      findByProps("setInputMode") ||
+      findByProps("toggleSelfMute");
+    if (!actions) return null;
+    const key = Object.keys(actions).find((k) => /ptt|pushtotalk/i.test(k));
+    if (key) pttFn = actions[key].bind(actions);
+    else console.log("[ChatPTT] no PTT fn found, keys:", Object.keys(actions));
+    return pttFn;
   }
-}
 
-function useInCall() {
-  const [c, setC] = React.useState(!!RTC?.getChannelId?.());
-  React.useEffect(() => {
-    const f = () => setC(!!RTC?.getChannelId?.());
-    RTC?.addChangeListener?.(f);
-    return () => RTC?.removeChangeListener?.(f);
-  }, []);
-  return c;
-}
+  function PTTButton() {
+    const inCall = useStateFromStores([RTCConnectionStore], () => !!RTCConnectionStore.getChannelId?.());
+    const isPTT = useStateFromStores([MediaEngineStore], () => MediaEngineStore.getMode?.() === "PUSH_TO_TALK");
+    const [held, setHeld] = React.useState(false);
 
-const pos = new RN.Animated.ValueXY({ x: 20, y: 300 });
-let shown = false;
+    React.useEffect(() => () => findPTT()?.(false), []); // release on unmount
 
-function PTTButton() {
-  const inCall = useInCall();
-  const [down, setDown] = React.useState(false);
-  const moved = React.useRef(false);
+    if (!inCall || !isPTT) return null;
 
-  const pan = React.useRef(
-    RN.PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        moved.current = false;
-        pos.setOffset({ x: pos.x._value, y: pos.y._value });
-        pos.setValue({ x: 0, y: 0 });
-        setDown(true);
-        setTalking(true);
-      },
-      onPanResponderMove: (e, g) => {
-        if (Math.abs(g.dx) + Math.abs(g.dy) > 12) {
-          moved.current = true;
-          setTalking(false);
-          setDown(false);
-        }
-        if (moved.current) RN.Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false })(e, g);
-      },
-      onPanResponderRelease: () => {
-        pos.flattenOffset();
-        setDown(false);
-        setTalking(false);
-      },
-      onPanResponderTerminate: () => {
-        setDown(false);
-        setTalking(false);
-      },
-    })
-  ).current;
+    const set = (v) => { setHeld(v); findPTT()?.(v); };
 
-  return React.createElement(
-    RN.Animated.View,
-    {
-      ...pan.panHandlers,
-      style: {
-        position: "absolute",
-        width: 72,
-        height: 72,
-        borderRadius: 36,
-        backgroundColor: down ? "#3ba55d" : inCall ? "#5865f2" : "#6b6f7a",
-        alignItems: "center",
-        justifyContent: "center",
-        elevation: 20,
-        zIndex: 9999,
-        opacity: 0.92,
-        transform: pos.getTranslateTransform(),
-      },
-    },
-    React.createElement(RN.Text, { style: { color: "#fff", fontWeight: "700" } }, down ? "LIVE" : "PTT")
-  );
-}
-
-let unpatch;
-
-function Overlay({ children }) {
-  const [full, setFull] = React.useState(false);
-  const onLayout = (e) => {
-    const { width, height } = e.nativeEvent.layout;
-    const d = RN.Dimensions.get("window");
-    const ok = width >= d.width * 0.95 && height >= d.height * 0.8;
-    setFull(ok);
-    if (ok && !shown) {
-      shown = true;
-      showToast("PTT: overlay on screen");
-    }
-  };
-  return React.createElement(
-    React.Fragment,
-    null,
-    children,
-    React.createElement(
-      RN.View,
-      {
-        pointerEvents: "box-none",
-        onLayout,
-        style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 },
-      },
-      full ? React.createElement(PTTButton) : null
-    )
-  );
-}
-
-const onLoad = () => {
-  try {
-    const { findByName, findByProps } = vendetta.metro;
-    const tries = [
-      ["AppContainer", () => findByName("AppContainer")],
-      ["AppContainer", () => findByName("AppContainer", false)?.default],
-      ["AppContainer", () => findByName("AppContainer", false)],
-      ["ErrorBoundary", () => findByName("ErrorBoundary")],
-    ];
-    let label, T;
-    for (const [l, f] of tries) {
-      let c;
-      try { c = f(); } catch (e) {}
-      if (c?.prototype?.render) { label = l; T = c; break; }
-    }
-    if (!T) return showToast("PTT: no root found");
-    unpatch = vendetta.patcher.after("render", T.prototype, (_, res) =>
-      React.createElement(Overlay, null, res)
+    return React.createElement(
+      View,
+      { style: { alignItems: "center", paddingVertical: 6 } },
+      React.createElement(
+        Pressable,
+        {
+          onPressIn: () => set(true),
+          onPressOut: () => set(false),
+          style: {
+            paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20,
+            backgroundColor: held ? "#23a55a" : "#4e5058",
+          },
+        },
+        React.createElement(Text, { style: { color: "#fff", fontWeight: "600" } },
+          held ? "Talking…" : "Hold to talk")
+      )
     );
-    setTimeout(() => {
-      try {
-        const names = ["AppContainer","NavigationContainer","Portal","PortalContainer","MainTabs","Tabs","Chat","ChatInput","VoiceBar","VoiceConnectedBar","CallBar","RTCConnectionStatus","App","Root","AppRoot","AlertContainer","ToastContainer","DismissibleLayer","Layer","MobileStatusBar"];
-        const hit = names.filter((n) => { try { return !!findByName(n); } catch (e) { return false; } });
-        showToast("PTT found: " + (hit.join(", ") || "none") + (shown ? "" : " | NO overlay"));
-      } catch (e) {}
-    }, 4000);
-    showToast("PTT via " + label + " | store:" + !!RTC + " engine:" + !!engine);
-  } catch (e) {
-    showToast("PTT load error: " + e.message);
   }
-};
 
-const onUnload = () => { unpatch?.(); shown = false; };
+  const unpatches = [];
 
-return { onLoad, onUnload };
-})()
+  return {
+    onLoad() {
+      const Guard = findByName("ChatInputGuard", false);
+      if (!Guard) return console.error("[ChatPTT] ChatInputGuard not found");
+      unpatches.push(
+        patcher.after("default", Guard, (_args, ret) =>
+          React.createElement(React.Fragment, null, React.createElement(PTTButton), ret)
+        )
+      );
+    },
+    onUnload() {
+      unpatches.forEach((u) => u());
+      findPTT()?.(false);
+    },
+  };
+})();

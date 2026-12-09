@@ -1,8 +1,7 @@
 {
-  "name": "Better Push To Talk",
-  "description": "Always-visible, draggable floating PTT button",
+  "name": "Chat PTT",
+  "description": "Shows the push-to-talk button in regular chats while you're in a voice call.",
   "authors": [{ "name": "you" }],
   "main": "index.js",
-  "hash": "bptt-0006",
   "vendetta": { "icon": "ic_mic" }
 }
