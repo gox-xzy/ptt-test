@@ -1,12 +1,35 @@
 (function() {
   "use strict";
-  var rt = typeof revenge !== "undefined" ? revenge : (typeof bunny !== "undefined" ? bunny : vendetta);
-  var React = rt.metro.common.React;
-  var ReactNative = rt.metro.common.ReactNative;
-  var findByProps = rt.metro.filters.findByProps;
-  var findByStoreName = rt.metro.filters.findByStoreName;
-  var after = rt.patcher.after;
-  var storage = rt.plugin.storage;
+  var roots = [
+    typeof vendetta !== "undefined" ? vendetta : null,
+    typeof bunny !== "undefined" ? bunny : null,
+    typeof revenge !== "undefined" ? revenge : null,
+    typeof window !== "undefined" ? window.vendetta : null,
+    typeof window !== "undefined" ? window.bunny : null,
+    typeof window !== "undefined" ? window.revenge : null
+  ].filter(Boolean);
+
+  function pick(prop) {
+    for (var i = 0; i < roots.length; i++) {
+      if (roots[i] && roots[i][prop]) return roots[i][prop];
+    }
+    return null;
+  }
+
+  var metro = pick("metro");
+  var patcher = pick("patcher");
+  var pluginObj = pick("plugin");
+
+  if (!metro || !patcher) {
+    throw new Error("Revenge/Vendetta compatibility layer (metro/patcher) not found.");
+  }
+
+  var React = metro.common.React;
+  var ReactNative = metro.common.ReactNative;
+  var findByProps = metro.filters.findByProps;
+  var findByStoreName = metro.filters.findByStoreName;
+  var after = patcher.after;
+  var storage = (pluginObj && pluginObj.storage) ? pluginObj.storage : {};
 
   var View = ReactNative.View;
   var PanResponder = ReactNative.PanResponder;
@@ -35,10 +58,10 @@
     var voiceInfo = FluxUtils.useStateFromStores(
       [VoiceStateStore, MediaEngineStore, UserStore],
       function() {
-        var currentUser = UserStore.getCurrentUser ? UserStore.getCurrentUser() : null;
+        var currentUser = UserStore && UserStore.getCurrentUser ? UserStore.getCurrentUser() : null;
         var userId = currentUser ? currentUser.id : null;
-        var voiceState = userId ? VoiceStateStore.getVoiceStateForUser(userId) : null;
-        var mode = MediaEngineStore.getMode ? MediaEngineStore.getMode() : null;
+        var voiceState = (userId && VoiceStateStore) ? VoiceStateStore.getVoiceStateForUser(userId) : null;
+        var mode = (MediaEngineStore && MediaEngineStore.getMode) ? MediaEngineStore.getMode() : null;
         return {
           inVoice: Boolean(voiceState && voiceState.channelId),
           isPTTMode: mode === "PUSH_TO_TALK"
