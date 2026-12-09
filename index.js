@@ -1,6 +1,3 @@
-// Chat PTT - Revenge (Classic / Vendetta-style loader)
-// Shows a hold-to-talk button above the chat input while you're in a voice call
-// and your input mode is Push to Talk.
 (function () {
   const { metro, patcher } = vendetta;
   const { findByProps, findByName, findByStoreName } = metro;
