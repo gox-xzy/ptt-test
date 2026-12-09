@@ -1,0 +1,8 @@
+{
+  "name": "PTT Spy",
+  "description": "Debug: shows PTT-related Discord events when you press the native PTT button.",
+  "authors": [{ "name": "you" }],
+  "main": "index.js",
+  "hash": "2",
+  "vendetta": { "icon": "ic_mic" }
+}
