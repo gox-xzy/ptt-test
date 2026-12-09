@@ -32,10 +32,12 @@ function useInCall() {
   return c;
 }
 
+const pos = new RN.Animated.ValueXY({ x: 20, y: 300 });
+let shown = false;
+
 function PTTButton() {
   const inCall = useInCall();
   const [down, setDown] = React.useState(false);
-  const pos = React.useRef(new RN.Animated.ValueXY({ x: 20, y: 300 })).current;
   const moved = React.useRef(false);
 
   const pan = React.useRef(
@@ -91,36 +93,51 @@ function PTTButton() {
 }
 
 let unpatch;
-let owner = null;
-let idc = 0;
 
 function Overlay({ children }) {
-  const id = React.useRef(++idc).current;
-  if (owner === null) owner = id;
-  React.useEffect(() => () => { if (owner === id) owner = null; }, []);
-  if (owner !== id) return children;
+  const [full, setFull] = React.useState(false);
+  const onLayout = (e) => {
+    const { width, height } = e.nativeEvent.layout;
+    const d = RN.Dimensions.get("window");
+    const ok = width >= d.width * 0.95 && height >= d.height * 0.8;
+    setFull(ok);
+    if (ok && !shown) {
+      shown = true;
+      showToast("PTT: overlay on screen");
+    }
+  };
   return React.createElement(
-    RN.View,
-    { style: { flex: 1 } },
+    React.Fragment,
+    null,
     children,
     React.createElement(
       RN.View,
-      { pointerEvents: "box-none", style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 } },
-      React.createElement(PTTButton)
+      {
+        pointerEvents: "box-none",
+        onLayout,
+        style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 },
+      },
+      full ? React.createElement(PTTButton) : null
     )
   );
 }
 
 const onLoad = () => {
   try {
-    const { findByName } = vendetta.metro;
-    let label = "AppContainer";
-    let T = findByName("AppContainer");
-    if (!T?.prototype?.render) {
-      label = "ErrorBoundary";
-      T = findByName("ErrorBoundary");
+    const { findByName, findByProps } = vendetta.metro;
+    const tries = [
+      ["AppContainer", () => findByName("AppContainer")],
+      ["AppContainer", () => findByName("AppContainer", false)?.default],
+      ["AppContainer", () => findByName("AppContainer", false)],
+      ["ErrorBoundary", () => findByName("ErrorBoundary")],
+    ];
+    let label, T;
+    for (const [l, f] of tries) {
+      let c;
+      try { c = f(); } catch (e) {}
+      if (c?.prototype?.render) { label = l; T = c; break; }
     }
-    if (!T?.prototype?.render) return showToast("PTT: no root found");
+    if (!T) return showToast("PTT: no root found");
     unpatch = vendetta.patcher.after("render", T.prototype, (_, res) =>
       React.createElement(Overlay, null, res)
     );
@@ -130,7 +147,7 @@ const onLoad = () => {
   }
 };
 
-const onUnload = () => { unpatch?.(); owner = null; };
+const onUnload = () => { unpatch?.(); shown = false; };
 
 return { onLoad, onUnload };
 })()
