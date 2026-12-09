@@ -1,193 +1,116 @@
-(function() {
-  "use strict";
-  var roots = [
-    typeof vendetta !== "undefined" ? vendetta : null,
-    typeof bunny !== "undefined" ? bunny : null,
-    typeof revenge !== "undefined" ? revenge : null,
-    typeof window !== "undefined" ? window.vendetta : null,
-    typeof window !== "undefined" ? window.bunny : null,
-    typeof window !== "undefined" ? window.revenge : null
-  ].filter(Boolean);
+const { findByProps, findByStoreName } = vendetta.metro;
+const { React, ReactNative: RN } = vendetta.metro.common;
+const { showToast } = vendetta.ui.toasts;
 
-  function pick(prop) {
-    for (var i = 0; i < roots.length; i++) {
-      if (roots[i] && roots[i][prop]) return roots[i][prop];
-    }
-    return null;
+const RTC = findByStoreName("RTCConnectionStore");
+const { AppRegistry } = RN;
+
+const engine =
+  findByProps("setTransmitting") ||
+  findByProps("setPushToTalk") ||
+  findByProps("setSelfMute");
+
+function setTalking(on) {
+  try {
+    if (engine?.setTransmitting) return engine.setTransmitting(on);
+    if (engine?.setPushToTalk) return engine.setPushToTalk(on);
+    if (engine?.setSelfMute) return engine.setSelfMute(!on);
+    showToast("PTT: no voice engine found");
+  } catch (e) {
+    showToast("PTT error: " + e.message);
   }
+}
 
-  var metro = pick("metro");
-  var patcher = pick("patcher");
-  var pluginObj = pick("plugin");
+function useInCall() {
+  const [c, setC] = React.useState(!!RTC?.getChannelId?.());
+  React.useEffect(() => {
+    const f = () => setC(!!RTC?.getChannelId?.());
+    RTC?.addChangeListener?.(f);
+    return () => RTC?.removeChangeListener?.(f);
+  }, []);
+  return c;
+}
 
-  if (!metro || !patcher) {
-    throw new Error("Revenge/Vendetta compatibility layer (metro/patcher) not found.");
-  }
+function PTTButton() {
+  const inCall = useInCall();
+  const [down, setDown] = React.useState(false);
+  const pos = React.useRef(new RN.Animated.ValueXY({ x: 20, y: 300 })).current;
+  const moved = React.useRef(false);
 
-  var React = metro.common.React;
-  var ReactNative = metro.common.ReactNative;
-  var findByProps = metro.filters.findByProps;
-  var findByStoreName = metro.filters.findByStoreName;
-  var after = patcher.after;
-  var storage = (pluginObj && pluginObj.storage) ? pluginObj.storage : {};
-
-  var View = ReactNative.View;
-  var PanResponder = ReactNative.PanResponder;
-  var Animated = ReactNative.Animated;
-  var Vibration = ReactNative.Vibration;
-  var Dimensions = ReactNative.Dimensions;
-
-  var MediaEngineStore = findByStoreName("MediaEngineStore");
-  var VoiceStateStore = findByStoreName("VoiceStateStore");
-  var UserStore = findByStoreName("UserStore");
-  var AudioActionCreators = findByProps("setPTTActive", "toggleSelfMute");
-  var FluxUtils = findByProps("useStateFromStores");
-
-  var RootViewModule = findByProps("AppContainer") || findByProps("RootNavigationContainer");
-
-  if (storage.posX == null) storage.posX = Dimensions.get("window").width - 96;
-  if (storage.posY == null) storage.posY = Dimensions.get("window").height - 220;
-  if (storage.buttonSize == null) storage.buttonSize = 68;
-  if (storage.haptics == null) storage.haptics = true;
-
-  function FloatingPTTButton() {
-    var pressState = React.useState(false);
-    var pressing = pressState[0];
-    var setPressing = pressState[1];
-
-    var voiceInfo = FluxUtils.useStateFromStores(
-      [VoiceStateStore, MediaEngineStore, UserStore],
-      function() {
-        var currentUser = UserStore && UserStore.getCurrentUser ? UserStore.getCurrentUser() : null;
-        var userId = currentUser ? currentUser.id : null;
-        var voiceState = (userId && VoiceStateStore) ? VoiceStateStore.getVoiceStateForUser(userId) : null;
-        var mode = (MediaEngineStore && MediaEngineStore.getMode) ? MediaEngineStore.getMode() : null;
-        return {
-          inVoice: Boolean(voiceState && voiceState.channelId),
-          isPTTMode: mode === "PUSH_TO_TALK"
-        };
-      }
-    );
-
-    var inVoice = voiceInfo.inVoice;
-    var isPTTMode = voiceInfo.isPTTMode;
-
-    var pan = React.useRef(
-      new Animated.ValueXY({ x: storage.posX, y: storage.posY })
-    ).current;
-    var isDragging = React.useRef(false);
-    var startPos = React.useRef({ x: storage.posX, y: storage.posY });
-
-    var activatePTT = function(active) {
-      setPressing(active);
-      if (storage.haptics && active) {
-        Vibration.vibrate(15);
-      }
-      if (AudioActionCreators && AudioActionCreators.setPTTActive) {
-        AudioActionCreators.setPTTActive(active);
-      }
-    };
-
-    var panResponder = React.useMemo(function() {
-      return PanResponder.create({
-        onStartShouldSetPanResponder: function() { return true; },
-        onMoveShouldSetPanResponder: function() { return true; },
-        onPanResponderGrant: function() {
-          isDragging.current = false;
-          startPos.current = {
-            x: pan.x._value,
-            y: pan.y._value
-          };
-          activatePTT(true);
-        },
-        onPanResponderMove: function(_, gesture) {
-          if (Math.abs(gesture.dx) > 12 || Math.abs(gesture.dy) > 12) {
-            isDragging.current = true;
-          }
-          if (isDragging.current) {
-            var dims = Dimensions.get("window");
-            var size = storage.buttonSize;
-            var nextX = Math.max(8, Math.min(dims.width - size - 8, startPos.current.x + gesture.dx));
-            var nextY = Math.max(32, Math.min(dims.height - size - 32, startPos.current.y + gesture.dy));
-            pan.setValue({ x: nextX, y: nextY });
-          }
-        },
-        onPanResponderRelease: function() {
-          activatePTT(false);
-          if (isDragging.current) {
-            storage.posX = pan.x._value;
-            storage.posY = pan.y._value;
-          }
-        },
-        onPanResponderTerminate: function() {
-          activatePTT(false);
+  const pan = React.useRef(
+    RN.PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        moved.current = false;
+        pos.setOffset({ x: pos.x._value, y: pos.y._value });
+        pos.setValue({ x: 0, y: 0 });
+        setDown(true);
+        setTalking(true);
+      },
+      onPanResponderMove: (e, g) => {
+        if (Math.abs(g.dx) + Math.abs(g.dy) > 12) {
+          moved.current = true;
+          setTalking(false);
+          setDown(false);
         }
-      });
-    }, []);
+        if (moved.current) RN.Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false })(e, g);
+      },
+      onPanResponderRelease: () => {
+        pos.flattenOffset();
+        setDown(false);
+        setTalking(false);
+      },
+      onPanResponderTerminate: () => {
+        setDown(false);
+        setTalking(false);
+      },
+    })
+  ).current;
 
-    React.useEffect(function() {
-      if (!inVoice && pressing) {
-        activatePTT(false);
-      }
-    }, [inVoice]);
+  if (!inCall) return null;
 
-    if (!inVoice || !isPTTMode) return null;
-
-    var size = storage.buttonSize;
-
-    return React.createElement(
-      Animated.View,
-      Object.assign({}, panResponder.panHandlers, {
-        style: {
-          position: "absolute",
-          transform: [{ translateX: pan.x }, { translateY: pan.y }],
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: pressing ? "#23A55A" : "rgba(30, 31, 34, 0.92)",
-          borderWidth: 2.5,
-          borderColor: pressing ? "#57F287" : "rgba(255, 255, 255, 0.25)",
-          justifyContent: "center",
-          alignItems: "center",
-          elevation: 12,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.4,
-          shadowRadius: 6,
-          zIndex: 99999
-        }
-      }),
-      React.createElement(View, {
-        style: {
-          width: size * 0.36,
-          height: size * 0.36,
-          borderRadius: (size * 0.36) / 2,
-          backgroundColor: pressing ? "#FFFFFF" : "#B5BAC1"
-        }
-      })
-    );
-  }
-
-  var unpatch;
-
-  return {
-    onLoad: function() {
-      if (!RootViewModule) return;
-      var targetKey = RootViewModule.AppContainer ? "AppContainer" : "RootNavigationContainer";
-      unpatch = after(targetKey, RootViewModule, function(_, res) {
-        return React.createElement(
-          View,
-          { style: { flex: 1 } },
-          res,
-          React.createElement(FloatingPTTButton, null)
-        );
-      });
+  return React.createElement(
+    RN.Animated.View,
+    {
+      ...pan.panHandlers,
+      style: {
+        position: "absolute",
+        width: 72,
+        height: 72,
+        borderRadius: 36,
+        backgroundColor: down ? "#3ba55d" : "#5865f2",
+        alignItems: "center",
+        justifyContent: "center",
+        elevation: 20,
+        zIndex: 9999,
+        opacity: 0.92,
+        transform: pos.getTranslateTransform(),
+      },
     },
-    onUnload: function() {
-      if (AudioActionCreators && AudioActionCreators.setPTTActive) {
-        AudioActionCreators.setPTTActive(false);
-      }
-      if (unpatch) unpatch();
-    }
-  };
-})();
+    React.createElement(RN.Text, { style: { color: "#fff", fontWeight: "700" } }, down ? "LIVE" : "PTT")
+  );
+}
+
+let restore;
+export const onLoad = () => {
+  try {
+    const key = AppRegistry.getAppKeys()[0];
+    const orig = AppRegistry.getRunnable(key);
+    const origProvider = orig.componentProvider;
+    AppRegistry.registerComponent(key, () => {
+      const Comp = origProvider();
+      return (props) =>
+        React.createElement(
+          RN.View,
+          { style: { flex: 1 } },
+          React.createElement(Comp, props),
+          React.createElement(PTTButton)
+        );
+    });
+    restore = () => AppRegistry.registerComponent(key, origProvider);
+  } catch (e) {
+    showToast("PTT load error: " + e.message);
+  }
+};
+
+export const onUnload = () => restore?.();
