@@ -3,6 +3,6 @@
   "description": "Always-visible, draggable floating PTT button",
   "authors": [{ "name": "you" }],
   "main": "index.js",
-  "hash": "bptt-0001",
+  "hash": "bptt-0002",
   "vendetta": { "icon": "ic_mic" }
 }

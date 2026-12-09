@@ -92,29 +92,42 @@ function PTTButton() {
   );
 }
 
-let restore;
+let unpatch;
+let owner = null;
+let idc = 0;
+
+function Overlay({ children }) {
+  const id = React.useRef(++idc).current;
+  if (owner === null) owner = id;
+  React.useEffect(() => () => { if (owner === id) owner = null; }, []);
+  if (owner !== id) return children;
+  return React.createElement(
+    RN.View,
+    { style: { flex: 1 } },
+    children,
+    React.createElement(
+      RN.View,
+      { pointerEvents: "box-none", style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 9999 } },
+      React.createElement(PTTButton)
+    )
+  );
+}
+
 const onLoad = () => {
   try {
-    const key = AppRegistry.getAppKeys()[0];
-    const orig = AppRegistry.getRunnable(key);
-    const origProvider = orig.componentProvider;
-    AppRegistry.registerComponent(key, () => {
-      const Comp = origProvider();
-      return (props) =>
-        React.createElement(
-          RN.View,
-          { style: { flex: 1 } },
-          React.createElement(Comp, props),
-          React.createElement(PTTButton)
-        );
-    });
-    restore = () => AppRegistry.registerComponent(key, origProvider);
+    const { findByName } = vendetta.metro;
+    const EB = findByName("ErrorBoundary");
+    if (!EB?.prototype?.render) return showToast("PTT: root not found");
+    unpatch = vendetta.patcher.after("render", EB.prototype, (_, res) =>
+      React.createElement(Overlay, null, res)
+    );
+    showToast("PTT: attached");
   } catch (e) {
     showToast("PTT load error: " + e.message);
   }
 };
 
-const onUnload = () => restore?.();
+const onUnload = () => { unpatch?.(); owner = null; };
 
 return { onLoad, onUnload };
 })()
