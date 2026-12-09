@@ -1,0 +1,15 @@
+{
+  "name": "Better Push To Talk",
+  "description": "Adds a persistent, draggable floating Push-to-Talk button that never auto-hides during calls or screenshares.",
+  "authors": [
+    {
+      "name": "Custom",
+      "id": "0"
+    }
+  ],
+  "main": "index.js",
+  "hash": "410f3075d3ebc085e1c1c90374be660d40a79c55a560302f1bcb011e67ca346a",
+  "vendetta": {
+    "icon": "ic_mic_24px"
+  }
+}
