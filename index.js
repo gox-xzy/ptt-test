@@ -30,7 +30,8 @@
 
     React.useEffect(() => () => findPTT()?.(false), []); // release on unmount
 
-    if (!inCall || !isPTT) return null;
+    const DEBUG = true;
+    if (!DEBUG && (!inCall || !isPTT)) return null;
 
     const set = (v) => { setHeld(v); findPTT()?.(v); };
 
@@ -48,7 +49,7 @@
           },
         },
         React.createElement(Text, { style: { color: "#fff", fontWeight: "600" } },
-          held ? "Talking…" : "Hold to talk")
+          held ? "Talking…" : "Hold to talk [call:" + inCall + " ptt:" + isPTT + "]")
       )
     );
   }
@@ -57,13 +58,24 @@
 
   return {
     onLoad() {
-      const Guard = findByName("ChatInputGuard", false);
-      if (!Guard) return console.error("[ChatPTT] ChatInputGuard not found");
-      unpatches.push(
-        patcher.after("default", Guard, (_args, ret) =>
-          React.createElement(React.Fragment, null, React.createElement(PTTButton), ret)
-        )
-      );
+      const toast = (t) => { try { vendetta.ui.toasts.showToast(t); } catch (e) { console.log(t); } };
+      const names = ["ChatInputGuard", "ChatInput", "ChatInputContainer", "ChatInputWrapper"];
+      let patched = [];
+      for (const n of names) {
+        try {
+          const mod = findByName(n, false);
+          if (!mod || typeof mod.default !== "function") continue;
+          unpatches.push(
+            patcher.after("default", mod, (_a, ret) =>
+              React.createElement(React.Fragment, null, React.createElement(PTTButton), ret)
+            )
+          );
+          patched.push(n);
+          break; // only patch the first match so the button isn't duplicated
+        } catch (e) { console.log("[ChatPTT] patch failed for", n, e); }
+      }
+      toast(patched.length ? "ChatPTT patched: " + patched.join(", ")
+                           : "ChatPTT: no chat input component found");
     },
     onUnload() {
       unpatches.forEach((u) => u());
