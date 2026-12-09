@@ -3,6 +3,6 @@
   "description": "Shows the push-to-talk button in regular chats while you're in a voice call.",
   "authors": [{ "name": "you" }],
   "main": "index.js",
-  "hash": "5",
+  "hash": "6",
   "vendetta": { "icon": "ic_mic" }
 }

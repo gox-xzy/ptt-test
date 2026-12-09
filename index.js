@@ -4,72 +4,61 @@
   const { React, ReactNative: RN } = metro.common;
   const FluxDispatcher = metro.common.FluxDispatcher;
   const { View, Pressable, Text } = RN;
-  const toast = (t) => { try { vendetta.ui.toasts.showToast(t); } catch (e) {} console.log("[ChatPTT]", t); };
+
+  const queue = []; let busy = false;
+  function pump() {
+    const t = queue.shift();
+    if (!t) { busy = false; return; }
+    busy = true;
+    try { vendetta.ui.toasts.showToast(t); } catch (e) {}
+    console.log("[ChatPTT]", t);
+    setTimeout(pump, 1700);
+  }
+  function say(t) { if (queue.length < 14) queue.push(t); if (!busy) pump(); }
 
   const RTC = findByStoreName("RTCConnectionStore");
-
   function setPTT(active) {
     FluxDispatcher.dispatch({ type: "PUSH_TO_TALK_STATE_CHANGE", isActive: active, isPriority: false });
   }
 
-  function useInCall() {
-    const get = () => (RTC?.getChannelId ? !!RTC.getChannelId() : true); // if store missing, show anyway
-    const [v, setV] = React.useState(get);
-    React.useEffect(() => {
-      const l = () => setV(get());
-      RTC?.addChangeListener?.(l);
-      l();
-      return () => RTC?.removeChangeListener?.(l);
-    }, []);
-    return v;
-  }
-
-  let owner = null; // only one patched component draws the button
-  function PTTButton({ src }) {
-    if (owner === null) owner = src;
-    const inCall = useInCall();
+  function PTTStrip({ src }) {
     const [held, setHeld] = React.useState(false);
-
-    React.useEffect(() => () => {
-      if (owner === src) owner = null;
-      setPTT(false);
-    }, []);
-
-    if (owner !== src || !inCall) return null;
-
+    const call = RTC?.getChannelId ? String(RTC.getChannelId()) : "nostore";
+    React.useEffect(() => () => setPTT(false), []);
     const set = (v) => { setHeld(v); setPTT(v); };
     return React.createElement(
       View,
-      { pointerEvents: "box-none", style: { position: "absolute", right: 12, bottom: 90, zIndex: 9999, elevation: 9999 } },
+      { style: { alignItems: "center", justifyContent: "center", height: 48, backgroundColor: "#d83c3e" } },
       React.createElement(
         Pressable,
-        {
-          onPressIn: () => set(true),
-          onPressOut: () => set(false),
-          style: { paddingHorizontal: 16, paddingVertical: 12, borderRadius: 18, backgroundColor: held ? "#23a55a" : "#4e5058" },
-        },
-        React.createElement(Text, { style: { color: "#fff", fontWeight: "700" } }, held ? "Talking…" : "Hold to talk")
+        { onPressIn: () => set(true), onPressOut: () => set(false), style: { padding: 10 } },
+        React.createElement(Text, { style: { color: "#fff", fontWeight: "700" } },
+          (held ? "TALKING" : "HOLD TO TALK") + "  [" + src + " call:" + call + "]")
       )
     );
   }
 
   const unpatches = [];
+  const rendered = new Set();
   return {
     onLoad() {
       const names = ["ChatInputGuard", "ChatInput", "ChatInputContainer", "ChatInputWrapper",
                      "MessagesWrapper", "Messages", "ChatView", "ChannelChat"];
-      const patched = [];
+      const found = [], missing = [];
       for (const n of names) {
         try {
           const mod = findByName(n, false);
-          if (!mod || typeof mod.default !== "function") continue;
-          unpatches.push(patcher.after("default", mod, (_a, ret) =>
-            React.createElement(React.Fragment, null, ret, React.createElement(PTTButton, { src: n }))));
-          patched.push(n);
-        } catch (e) { console.log("[ChatPTT] patch failed", n, e); }
+          if (!mod || typeof mod.default !== "function") { missing.push(n); continue; }
+          found.push(n);
+          unpatches.push(patcher.after("default", mod, (_a, ret) => {
+            if (!rendered.has(n)) { rendered.add(n); say("RENDER " + n); }
+            return React.createElement(React.Fragment, null, React.createElement(PTTStrip, { src: n }), ret);
+          }));
+        } catch (e) { missing.push(n + "(err)"); }
       }
-      toast(patched.length ? "ChatPTT patched: " + patched.join(", ") : "ChatPTT: nothing found");
+      say("FOUND: " + (found.join(", ") || "none"));
+      say("MISSING: " + (missing.join(", ") || "none"));
     },
-    onUnload() { unpatches.forEach((u) => u()); owner = null; setPTT(false); },
+    onUnload() { unpatches.forEach((u) => u()); setPTT(false); },
   };
 })();
