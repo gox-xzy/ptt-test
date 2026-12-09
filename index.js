@@ -1,3 +1,4 @@
+(function () {
 const { findByProps, findByStoreName } = vendetta.metro;
 const { React, ReactNative: RN } = vendetta.metro.common;
 const { showToast } = vendetta.ui.toasts;
@@ -92,7 +93,7 @@ function PTTButton() {
 }
 
 let restore;
-export const onLoad = () => {
+const onLoad = () => {
   try {
     const key = AppRegistry.getAppKeys()[0];
     const orig = AppRegistry.getRunnable(key);
@@ -113,4 +114,7 @@ export const onLoad = () => {
   }
 };
 
-export const onUnload = () => restore?.();
+const onUnload = () => restore?.();
+
+return { onLoad, onUnload };
+})()
