@@ -1,6 +1,6 @@
 (function () {
   const { metro, patcher } = vendetta;
-  const { findByName, findByStoreName } = metro;
+  const { findByStoreName } = metro;
   const { React, ReactNative: RN } = metro.common;
   const FluxDispatcher = metro.common.FluxDispatcher;
   const { View, Pressable, Text } = RN;
@@ -14,7 +14,7 @@
     console.log("[ChatPTT]", t);
     setTimeout(pump, 1700);
   }
-  function say(t) { if (queue.length < 14) queue.push(t); if (!busy) pump(); }
+  function say(t) { if (queue.length < 16) queue.push(t); if (!busy) pump(); }
 
   const RTC = findByStoreName("RTCConnectionStore");
   function setPTT(active) {
@@ -40,24 +40,32 @@
 
   const unpatches = [];
   const rendered = new Set();
+  const RE = /chat.?input|message.?input|input.?bar/i;
+
   return {
     onLoad() {
-      const names = ["ChatInputGuard", "ChatInput", "ChatInputContainer", "ChatInputWrapper",
-                     "MessagesWrapper", "Messages", "ChatView", "ChannelChat"];
-      const found = [], missing = [];
-      for (const n of names) {
+      const mods = metro.modules || globalThis.modules;
+      if (!mods) return say("no module registry found");
+      const hits = [];
+      for (const id in mods) {
         try {
-          const mod = findByName(n, false);
-          if (!mod || typeof mod.default !== "function") { missing.push(n); continue; }
-          found.push(n);
-          unpatches.push(patcher.after("default", mod, (_a, ret) => {
-            if (!rendered.has(n)) { rendered.add(n); say("RENDER " + n); }
-            return React.createElement(React.Fragment, null, React.createElement(PTTStrip, { src: n }), ret);
+          const m = mods[id];
+          if (!m || !m.isInitialized) continue;
+          const ex = m.publicModule && m.publicModule.exports;
+          if (!ex) continue;
+          const d = ex.default;
+          if (typeof d !== "function") continue;
+          const nm = d.displayName || d.name;
+          if (!nm || !RE.test(nm)) continue;
+          if (hits.length >= 12) break;
+          hits.push(nm);
+          unpatches.push(patcher.after("default", ex, (_a, ret) => {
+            if (!rendered.has(nm)) { rendered.add(nm); say("RENDER " + nm); }
+            return React.createElement(React.Fragment, null, React.createElement(PTTStrip, { src: nm }), ret);
           }));
-        } catch (e) { missing.push(n + "(err)"); }
+        } catch (e) {}
       }
-      say("FOUND: " + (found.join(", ") || "none"));
-      say("MISSING: " + (missing.join(", ") || "none"));
+      say("FOUND " + hits.length + ": " + (hits.join(", ") || "none"));
     },
     onUnload() { unpatches.forEach((u) => u()); setPTT(false); },
   };
