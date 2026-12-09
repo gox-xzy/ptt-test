@@ -1,8 +1,8 @@
 {
-  "name": "Chat PTT",
-  "description": "Shows the push-to-talk button in regular chats while you're in a voice call.",
+  "name": "PTT Spy",
+  "description": "Debug: shows a toast for PTT-related Discord events when you press the native PTT button.",
   "authors": [{ "name": "you" }],
   "main": "index.js",
-  "hash": "3",
+  "hash": "1",
   "vendetta": { "icon": "ic_mic" }
 }
