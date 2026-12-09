@@ -1,8 +1,0 @@
-{
-  "name": "Chat PTT",
-  "description": "Shows the push-to-talk button in regular chats while you're in a voice call.",
-  "authors": [{ "name": "you" }],
-  "main": "index.js",
-  "hash": "4",
-  "vendetta": { "icon": "ic_mic" }
-}
