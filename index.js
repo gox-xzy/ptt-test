@@ -141,6 +141,13 @@ const onLoad = () => {
     unpatch = vendetta.patcher.after("render", T.prototype, (_, res) =>
       React.createElement(Overlay, null, res)
     );
+    setTimeout(() => {
+      try {
+        const names = ["AppContainer","NavigationContainer","Portal","PortalContainer","MainTabs","Tabs","Chat","ChatInput","VoiceBar","VoiceConnectedBar","CallBar","RTCConnectionStatus","App","Root","AppRoot","AlertContainer","ToastContainer","DismissibleLayer","Layer","MobileStatusBar"];
+        const hit = names.filter((n) => { try { return !!findByName(n); } catch (e) { return false; } });
+        showToast("PTT found: " + (hit.join(", ") || "none") + (shown ? "" : " | NO overlay"));
+      } catch (e) {}
+    }, 4000);
     showToast("PTT via " + label + " | store:" + !!RTC + " engine:" + !!engine);
   } catch (e) {
     showToast("PTT load error: " + e.message);
