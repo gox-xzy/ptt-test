@@ -68,8 +68,6 @@ function PTTButton() {
     })
   ).current;
 
-  if (!inCall) return null;
-
   return React.createElement(
     RN.Animated.View,
     {
@@ -79,7 +77,7 @@ function PTTButton() {
         width: 72,
         height: 72,
         borderRadius: 36,
-        backgroundColor: down ? "#3ba55d" : "#5865f2",
+        backgroundColor: down ? "#3ba55d" : inCall ? "#5865f2" : "#6b6f7a",
         alignItems: "center",
         justifyContent: "center",
         elevation: 20,
@@ -116,12 +114,17 @@ function Overlay({ children }) {
 const onLoad = () => {
   try {
     const { findByName } = vendetta.metro;
-    const EB = findByName("ErrorBoundary");
-    if (!EB?.prototype?.render) return showToast("PTT: root not found");
-    unpatch = vendetta.patcher.after("render", EB.prototype, (_, res) =>
+    let label = "AppContainer";
+    let T = findByName("AppContainer");
+    if (!T?.prototype?.render) {
+      label = "ErrorBoundary";
+      T = findByName("ErrorBoundary");
+    }
+    if (!T?.prototype?.render) return showToast("PTT: no root found");
+    unpatch = vendetta.patcher.after("render", T.prototype, (_, res) =>
       React.createElement(Overlay, null, res)
     );
-    showToast("PTT: attached");
+    showToast("PTT via " + label + " | store:" + !!RTC + " engine:" + !!engine);
   } catch (e) {
     showToast("PTT load error: " + e.message);
   }
